@@ -12,19 +12,28 @@ DIR=${0:A:h}
 B=$'\e[1m'; D=$'\e[2m'; G=$'\e[32m'; R=$'\e[31m'; N=$'\e[0m'
 step() { print; print -n "${D}── press Enter ──${N}"; read -r; clear; print "${B}$1${N}\n"; }
 
+# Give the demo the GPU: pause Magic's background learning until the demo ends.
+curl -s -m 5 -X POST 127.0.0.1:7777/api/hold -H 'Content-Type: application/json' -d '{"seconds":900}' >/dev/null
+trap "curl -s -m 5 -X POST 127.0.0.1:7777/api/hold -H 'Content-Type: application/json' -d '{\"seconds\":0}' >/dev/null" EXIT
+
 clear
 print "${B}Magic: a private AI that runs entirely on this laptop${N}\n"
 print "Chip     $(sysctl -n machdep.cpu.brand_string)"
 print "Memory   $(( $(sysctl -n hw.memsize) / 1073741824 )) GB unified (CPU and GPU share it)"
 print "GPU      $(system_profiler SPDisplaysDataType 2>/dev/null | awk -F': ' '/Total Number of Cores/{print $2 "-core, Metal"; exit}')"
-print "Runtime  llama.cpp llama-server $(llama-server --version 2>&1 | awk '/^version/{print $2, $3, $4}')"
+print "Runtime  llama.cpp llama-server $(llama-server --version 2>&1 | awk '/^version/{print $2}')"
 
-step "1. Offline: no internet, so nothing can go to the cloud"
-if curl -s -m 3 -o /dev/null https://www.google.com; then
-  print "${R}Internet is ON.${N} Turn Wi-Fi off for the recording, then run this again."
+step "1. Private: Magic's processes talk only to this machine"
+conns=$(lsof -nP -a -iTCP -sTCP:ESTABLISHED -c llama-ser -c magicd 2>/dev/null | awk 'NR>1 {print $9}')
+outside=$(print -r -- "$conns" | grep -v '^$' | grep -vE '(^|->)(127\.0\.0\.1|\[::1\]):[0-9]+(->(127\.0\.0\.1|\[::1\]):[0-9]+)?$')
+print "Open connections from magicd and the model servers: $(print -r -- "$conns" | grep -c .)"
+print -r -- "$conns" | grep -v '^$' | sort -u | head -4 | sed 's/^/  /'
+if [[ -z $outside ]]; then
+  print "\n${G}All of them are to 127.0.0.1. Nothing goes to the internet.${N}"
 else
-  print "${G}No internet connection.${N} Everything below runs on this machine."
+  print "\n${R}Connections outside this machine:${N}"; print -r -- "$outside"
 fi
+curl -s -m 3 -o /dev/null https://www.google.com || print "${G}(Wi-Fi is off too.)${N}"
 
 step "2. The models Magic runs, all on the GPU, listening only on localhost"
 python3 - <<'PY'
@@ -46,15 +55,18 @@ lsof -nP -iTCP -sTCP:LISTEN 2>/dev/null | awk '/llama-ser|magicd/ {print "  " $1
 step "3. Ask Magic about your own memories (local RAG: embed → search → 35B model answers)"
 print "Q: $Q\n"
 python3 - "$Q" <<'PY'
-import json, sys, time, urllib.request
+import json, re, shutil, sys, textwrap, time, urllib.request
+w = min(shutil.get_terminal_size((100, 30)).columns, 110) - 2
 t = time.perf_counter()
 req = urllib.request.Request("http://127.0.0.1:7777/api/ask", json.dumps({"q": sys.argv[1]}).encode(),
                              {"Content-Type": "application/json"})
 r = json.load(urllib.request.urlopen(req, timeout=600))
-print(r["answer"].strip(), "\n")
+for para in re.sub(r"\*\*(.+?)\*\*", "\033[1m\\1\033[0m", r["answer"].strip()).split("\n\n"):
+    print(textwrap.fill(para, w), "\n")
 print("\033[2mFrom your memories:\033[0m")
 for i, m in enumerate(r["memories"][:3], 1):
-    print(f"  [{i}] {m['when']} · {m['kind']} · {m['text'][:90]}")
+    line = f"  [{i}] {m['when']} · {m['text']}"
+    print(line if len(line) <= w else line[: w - 1] + "…")
 print(f"\n\033[2mSearched {len(r['memories'])} memories and answered in {time.perf_counter()-t:.1f} s, fully offline\033[0m")
 PY
 
@@ -78,6 +90,8 @@ print(f"\n\n\033[2mFirst token {first:.2f} s · {tim.get('predicted_per_second',
 PY
 
 step "5. Benchmark: the 35B mixture-of-experts model vs the 4B model"
-python3 "$DIR/bench.py" --runs 1 --only brain --only fast --max-tokens 128 --no-save | grep -vE "^$"
+python3 "$DIR/bench.py" --runs 1 --only brain --only fast --max-tokens 128 --no-save | grep -E "^(Machine|Runtime|brain|fast) "
+print "\n${D}The 35B model has 8.7x the parameters of the 4B but generates almost as fast:"
+print "only about 3B of its parameters are active for each token (mixture of experts).${N}"
 
 print "\n${B}Code and numbers: github.com/psinglap/magic-site${N}"

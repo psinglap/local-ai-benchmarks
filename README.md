@@ -70,11 +70,11 @@ Every model Magic uses is open source and runs on the laptop's GPU. There is no 
 | **Silero VAD**, plus a speaker-embedding model | Speech detection and "is this me?" | The heavy speech models only run when someone is talking |
 | **ocrs** text detection and recognition | Reads the screen | Runs on the CPU, in Rust |
 
-`magicd` runs one `llama-server` per role. It checks each one's health every 5 seconds, restarts any that crash, sends brain work to the fast model while the brain is loading, and forces JSON output with a schema (`response_format: json_schema`) so the pipeline always gets data it can parse. `./magic light | models | start | stop` trades features for memory on a machine that is also someone's everyday laptop.
+`magicd` runs one `llama-server` per role. It checks each one's health every 5 seconds, restarts any that crash, lets questions preempt background work, sends brain work to the fast model while the brain is loading (when it fits), and forces JSON output with a schema (`response_format: json_schema`) so the pipeline always gets data it can parse. `./magic light | models | start | stop` trades features for memory on a machine that is also someone's everyday laptop.
 
 ### Benchmarks
 
-Measured with [`bench/bench.py`](bench/bench.py) on 2026-12-04. Magic's background work was paused, settings matched production, results are the median of 3 runs at temperature 0 with a cold prompt cache. Raw data: [`bench/results/`](bench/results/).
+Measured with [`bench/bench.py`](bench/bench.py) on 2026-12-04. Magic's background work was paused (the script asks Magic to hold it), settings matched production, results are the median of 3 runs at temperature 0 with a cold prompt cache. Raw data: [`bench/results/`](bench/results/).
 
 | Model | Params | Weights | Time to first token, short prompt | Time to first token, ~2k-token prompt | Prefill tok/s | Generation tok/s |
 |---|---:|---:|---:|---:|---:|---:|
@@ -84,19 +84,19 @@ Measured with [`bench/bench.py`](bench/bench.py) on 2026-12-04. Magic's backgrou
 
 Together that's 19.4 GB of weights on a 32 GB laptop, with the KV cache on top.
 
-Run it yourself with `./magic models`, then `python3 bench/bench.py`. [`bench/demo.sh`](bench/demo.sh) is the 90-second walkthrough used for the demo video.
+Run it yourself with `./magic models`, then `python3 bench/bench.py`.
 
 ### What I learned
 
 1. **Memory decides what you can run; mixture-of-experts decides how fast.** The 35B MoE model has 8.7× the parameters of the 4B model but generates only about 12% slower (38.6 vs 43.8 tok/s), because only about 3B parameters are active per token. On a laptop, the most capable model is the one that fits in memory, not the one with the fewest parameters.
 2. **Prefill and decode are different problems.** Reading the prompt runs at 800 to 900 tok/s because it is compute-bound and parallel. Generating runs at about 40 tok/s because every token streams the active weights from memory. A 2k-token context costs about 2 seconds before the first word appears, so I keep prompts short and put retrieval ahead of the model.
 3. **Quantize per model, not globally.** The big model is at about 4 bits (IQ4_XS) so everything fits, the 4B is at Q4_K_M, and the small embedding model stays at 8 bits, where precision is cheap.
-4. **One GPU is one queue.** When the background pipeline was working through a backlog, the fast model's generation speed fell from 44 to 19 tok/s and a question took 70 seconds instead of a few. Interactive requests need priority over background work, which is why each server takes one request at a time and why `./magic` has modes.
-5. **A fallback has to respect the smaller model's limits.** While the brain was loading, work sent to the 4B model (8k context) was rejected for episodes of 9 to 10k tokens. Routing has to check prompt length and context window, not just which model is up.
+4. **One GPU is one queue, so questions have to jump it.** When the background pipeline was working through a backlog, the fast model's generation speed fell from 44 to 19 tok/s and a question took 70 seconds. The fix has two parts. Every portal request is marked interactive, and background calls wait while one is in flight. A background request that is already running is dropped, because llama-server cancels a task when its client disconnects and frees the GPU within a second, and it restarts after the question. The same question during the same backlog now takes 19 seconds.
+5. **A fallback has to respect the smaller model's limits.** While the brain was loading, work sent to the 4B model (8k context) was rejected for episodes of 9 to 10k tokens. Now the router counts the prompt's tokens with llama-server's `/tokenize` and falls back only when the prompt and its answer fit; longer prompts wait for the brain.
 6. **Constrain the output, don't parse prose.** JSON-schema-constrained decoding, with the "thinking" step off for pipeline calls, made small local models reliable enough for an always-on pipeline.
 7. **Pick speech models by language, and gate them.** Parakeet is fast on English, Whisper large-v3 handles Hinglish, and a voice-activity detector keeps both idle when nobody is speaking.
 
-**Next:** add a reranker (Qwen3-Reranker-0.6B is already downloaded) between search and the brain, give interactive requests priority over background work, and route by prompt length.
+**Next:** add a reranker (Qwen3-Reranker-0.6B is already downloaded) between search and the brain, and stream answers so the first words appear in under a second.
 
 ### Running it on NVIDIA GPUs
 

@@ -50,6 +50,16 @@ def http_json(url, body=None, timeout=600):
         return json.loads(r.read())
 
 
+def hold_background(seconds):
+    """Ask Magic (if it is running) to pause background learning on the models, so they aren't
+    busy with it while we measure. seconds=0 resumes it. Returns True if Magic answered."""
+    try:
+        http_json("http://127.0.0.1:7777/api/hold", {"seconds": seconds}, timeout=5)
+        return True
+    except Exception:
+        return False
+
+
 def healthy(port):
     try:
         with urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=5) as r:
@@ -168,6 +178,16 @@ def main():
     ap.add_argument("--no-save", action="store_true", help="print only; don't write bench/results")
     args = ap.parse_args()
 
+    if hold_background(900):
+        print("Paused Magic's background learning while benchmarking.")
+        time.sleep(1)  # a background request in flight is cancelled within about a second
+    try:
+        run(args)
+    finally:
+        hold_background(0)
+
+
+def run(args):
     info = machine()
     print(f"Machine: {info['chip']}, {info['memory_gb']} GB, {info['gpu']}, {info['os']}")
     print(f"Runtime: llama.cpp llama-server {info['llama_cpp']}\n")

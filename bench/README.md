@@ -16,28 +16,27 @@ python3 bench/bench.py --no-save       # print only
 
 It reports time to first token for a short prompt and a ~2k-token prompt, prefill and generation speed (from llama-server's own timings), embeddings per second, and each model's parameter count and weight size. Standard library only.
 
-For clean numbers, nothing else should be using the GPU. Magic's background pipeline shares the same servers, and while it is busy the numbers drop by about half. The published results were taken with Magic stopped and the three servers started by hand with the same flags as `magicd`.
+Magic's background learning shares the same model servers. While it is busy, it roughly halves the speed you'd measure. So both scripts first call Magic's `POST /api/hold` endpoint, which pauses background work and cancels any request already running. They release the hold when they finish. If Magic isn't running, nothing needs pausing.
 
-## Recording the demo (about 90 seconds)
+## Demo video
 
-1. Run `./magic models` about 10 minutes before recording, so Magic finishes any background backlog and the GPU is free.
-2. Turn Wi-Fi off.
-3. Open a large-font terminal and, beside it, Activity Monitor's GPU History (Window → GPU History).
-4. Start a screen recording with Cmd+Shift+5, then run:
+[`media/local-ai-demo.mp4`](../media/local-ai-demo.mp4) is rendered from [`demo.tape`](demo.tape) with [VHS](https://github.com/charmbracelet/vhs), which runs the demo in a virtual terminal and records it. Timings in the video are real.
 
-   ```sh
-   ./bench/demo.sh "What have I been learning about local AI, and what should I do next?"
-   ```
+```sh
+brew install vhs
+./magic models          # from the Magic app folder; wait about a minute for the models
+vhs bench/demo.tape     # from magic-site; writes media/local-ai-demo.mp4 and .gif
+```
 
-5. Press Enter to move between steps:
+To present it live, run `./bench/demo.sh "your question"` and press Enter between steps:
 
 | Step | What's on screen | What to say |
 |---|---|---|
 | Intro | Chip, memory, GPU, runtime | "Magic runs entirely on this M5 MacBook with 32 GB." |
-| 1 | No internet | "Wi-Fi is off, so nothing can reach the cloud." |
+| 1 | Every connection Magic's processes have is to 127.0.0.1 | "Nothing goes to the internet." |
 | 2 | Three models, 19 GB of weights, ports bound to 127.0.0.1 | "A 35B mixture-of-experts model, a 4B model and an embedding model, all on the GPU. Speech uses NVIDIA Parakeet." |
 | 3 | A question answered from my own memories, with citations | "Local RAG: embed the question, search my knowledge graph, and the 35B model answers." |
 | 4 | Tokens streaming | "That's the 4B model at about 40 tokens a second." |
 | 5 | Benchmark | "The 35B model generates nearly as fast as the 4B, because only about 3B parameters are active per token." |
 
-Step 3 answers from real personal data, so pick a question whose answer you're comfortable showing, and run it once beforehand.
+Step 3 answers from real personal data, so choose a question whose answer you're comfortable showing.
