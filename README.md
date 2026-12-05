@@ -48,6 +48,9 @@ Screen and chat memory tools help you *remember*. Magic shows who you're *becomi
 
 Every model Magic uses is open source and runs on the laptop's GPU. There is no cloud API and no API key, and it works with Wi-Fi off.
 
+<a href="media/local-ai-demo.mp4"><img src="media/local-ai-demo.gif" alt="Demo: Magic's local models answering from personal memories offline, with live speed and benchmark" width="100%"></a>
+<sub>54-second demo, recorded on the laptop with real timings: nothing leaves the machine, three models on the GPU, a question answered from my own memories in 9 s, the 4B model streaming, and the benchmark. <a href="media/local-ai-demo.mp4">MP4</a> · made with <a href="bench/record.sh"><code>bench/record.sh</code></a></sub>
+
 **Hardware:** MacBook with an Apple M5 (10-core GPU) and 32 GB of unified memory, where the CPU and GPU share the same memory. The runtime is [llama.cpp](https://github.com/ggml-org/llama.cpp) `llama-server` on Metal with every layer on the GPU (`-ngl 99`).
 
 ```
@@ -88,7 +91,7 @@ Run it yourself with `./magic models`, then `python3 bench/bench.py`.
 
 ### What I learned
 
-1. **Memory decides what you can run; mixture-of-experts decides how fast.** The 35B MoE model has 8.7× the parameters of the 4B model but generates only about 12% slower (38.6 vs 43.8 tok/s), because only about 3B parameters are active per token. On a laptop, the most capable model is the one that fits in memory, not the one with the fewest parameters.
+1. **Memory decides what you can run; mixture-of-experts decides how fast.** The 35B MoE model has 8.7× the parameters of the 4B model but generates only about 12% slower (38.6 vs 43.8 tok/s), because only about 3B parameters are active per token. On a laptop, the most capable model is the one that fits in memory, not the one with the fewest parameters. Memory is the hard limit: with 19.4 GB of weights loaded, adding a browser-based screen recorder pushed the 32 GB Mac 27 GB into swap, and prompt reading fell from about 800 to 7 tokens/sec. I switched to a terminal recorder that needs almost no memory.
 2. **Prefill and decode are different problems.** Reading the prompt runs at 800 to 900 tok/s because it is compute-bound and parallel. Generating runs at about 40 tok/s because every token streams the active weights from memory. A 2k-token context costs about 2 seconds before the first word appears, so I keep prompts short and put retrieval ahead of the model.
 3. **Quantize per model, not globally.** The big model is at about 4 bits (IQ4_XS) so everything fits, the 4B is at Q4_K_M, and the small embedding model stays at 8 bits, where precision is cheap.
 4. **One GPU is one queue, so questions have to jump it.** When the background pipeline was working through a backlog, the fast model's generation speed fell from 44 to 19 tok/s and a question took 70 seconds. The fix has two parts. Every portal request is marked interactive, and background calls wait while one is in flight. A background request that is already running is dropped, because llama-server cancels a task when its client disconnects and frees the GPU within a second, and it restarts after the question. The same question during the same backlog now takes 19 seconds.
