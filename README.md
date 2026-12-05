@@ -1,4 +1,4 @@
-<a href="https://magic-demo-sepia.vercel.app"><img src="media/og.png" alt="Magic, the personal context layer: see who you are becoming. A private AI running entirely on your laptop." width="100%"></a>
+<a href="#local-ai-how-magic-runs-on-one-laptop"><img src="media/local-ai-banner.png" alt="Magic, a local AI experiment: a 35B mixture-of-experts model and a full model stack running offline on an Apple M5 laptop with 32 GB, with benchmark results and a model review" width="100%"></a>
 
 # Magic
 
