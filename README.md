@@ -1,21 +1,22 @@
-<a href="#local-ai-how-magic-runs-on-one-laptop"><img src="media/local-ai-banner.png" alt="Magic, a local AI experiment: a 35B mixture-of-experts model and a full model stack running offline on an Apple M5 laptop with 32 GB, with benchmark results and a model review" width="100%"></a>
+<a href="#what-i-tested"><img src="media/local-ai-banner.png" alt="Local AI benchmarks: a 35B mixture-of-experts model, local RAG and speech models running offline on an Apple M5 laptop with 32 GB, with benchmark results and a model review" width="100%"></a>
 
-# Magic
+# Local AI on one laptop: benchmarks and learnings
 
-**The personal context layer: a private AI that shows people who they're becoming and how to grow.**
-
-<p>
-<a href="https://magic-demo-sepia.vercel.app"><img src="https://img.shields.io/badge/Website-watch%20the%20demo-4b5bdc?style=for-the-badge" alt="Website"></a>
-<a href="https://magic-demo-sepia.vercel.app/demo/"><img src="https://img.shields.io/badge/Live%20demo-no%20sign--up-16a34a?style=for-the-badge" alt="Live demo"></a>
-<a href="https://magic-demo-sepia.vercel.app/about"><img src="https://img.shields.io/badge/Founder-Pallavi%20Singla-111827?style=for-the-badge" alt="Founder"></a>
-</p>
-
-## Local AI: how Magic runs on one laptop
-
-Every model Magic uses is open source and runs on the laptop's GPU. There is no cloud API and no API key, and it works with Wi-Fi off.
+**How far can a laptop go with no cloud at all?** I run a 35B mixture-of-experts LLM, a fast 4B model, an embedding model for local RAG, and NVIDIA Parakeet and Whisper for speech, all at once and fully offline on an Apple M5 with 32 GB. This repo has the setup, the benchmark script and results, a recorded demo, and what I learned. The workload is a real always-on app I built, [Magic](#the-workload-magic), not a synthetic test.
 
 <a href="media/local-ai-demo.mp4"><img src="media/local-ai-demo.gif" alt="Demo: Magic's local models answering from personal memories offline, with live speed and benchmark" width="100%"></a>
 <sub>54-second demo, recorded on the laptop with real timings: nothing leaves the machine, three models on the GPU, a question answered from my own memories in 9 s, the 4B model streaming, and the benchmark. <a href="media/local-ai-demo.mp4">MP4</a> · made with <a href="bench/record.sh"><code>bench/record.sh</code></a></sub>
+
+## What I tested
+
+- **Can a laptop run a 35B-class model fast enough for an interactive app?** Measured time to first token, prompt reading (prefill) and generation (decode) speed.
+- **Mixture-of-experts vs dense:** how a 35B MoE model with ~3B active parameters compares with a 4B dense model on the same GPU.
+- **Memory budget:** how much of 32 GB of unified memory the models take, and what happens when other apps compete for it.
+- **One GPU, many jobs:** how background work affects interactive questions, and how to schedule around it.
+- **Quantization and model choice:** which precision for which model, and which speech model for which language.
+- **Local RAG end to end:** embed a question, search a local SQLite store, and answer with citations, all on-device.
+
+## Setup: hardware, runtime and models
 
 **Hardware:** MacBook with an Apple M5 (10-core GPU) and 32 GB of unified memory, where the CPU and GPU share the same memory. The runtime is [llama.cpp](https://github.com/ggml-org/llama.cpp) `llama-server` on Metal with every layer on the GPU (`-ngl 99`).
 
@@ -29,6 +30,8 @@ Every model Magic uses is open source and runs on the laptop's GPU. There is no 
  magic-audio: Silero VAD → NVIDIA Parakeet TDT 0.6B (English, int8) | Whisper large-v3 (Hindi/Hinglish, Metal)
 ```
 
+**Model review:** what each model does and why I picked it.
+
 | Model | Job in Magic | Why this one |
 |---|---|---|
 | **Qwen3.6-35B-A3B**, IQ4_XS, 16.5 GB | The "brain": pulls ideas out of activity, grades understanding, coaches, answers questions with citations | A mixture-of-experts model: 35B parameters of knowledge, but only about 3B are used per token, so it generates almost as fast as a 4B model |
@@ -41,7 +44,7 @@ Every model Magic uses is open source and runs on the laptop's GPU. There is no 
 
 `magicd` runs one `llama-server` per role. It checks each one's health every 5 seconds, restarts any that crash, lets questions preempt background work, sends brain work to the fast model while the brain is loading (when it fits), and forces JSON output with a schema (`response_format: json_schema`) so the pipeline always gets data it can parse. `./magic light | models | start | stop` trades features for memory on a machine that is also someone's everyday laptop.
 
-### Benchmarks
+## Benchmarks
 
 Measured with [`bench/bench.py`](bench/bench.py) on 2026-12-04. Magic's background work was paused (the script asks Magic to hold it), settings matched production, results are the median of 3 runs at temperature 0 with a cold prompt cache. Raw data: [`bench/results/`](bench/results/).
 
@@ -55,7 +58,7 @@ Together that's 19.4 GB of weights on a 32 GB laptop, with the KV cache on top.
 
 Run it yourself with `./magic models`, then `python3 bench/bench.py`.
 
-### What I learned
+## What I learned
 
 1. **Memory decides what you can run; mixture-of-experts decides how fast.** The 35B MoE model has 8.7× the parameters of the 4B model but generates only about 12% slower (38.6 vs 43.8 tok/s), because only about 3B parameters are active per token. On a laptop, the most capable model is the one that fits in memory, not the one with the fewest parameters. Memory is the hard limit: with 19.4 GB of weights loaded, adding a browser-based screen recorder pushed the 32 GB Mac 27 GB into swap, and prompt reading fell from about 800 to 7 tokens/sec. I switched to a terminal recorder that needs almost no memory.
 2. **Prefill and decode are different problems.** Reading the prompt runs at 800 to 900 tok/s because it is compute-bound and parallel. Generating runs at about 40 tok/s because every token streams the active weights from memory. A 2k-token context costs about 2 seconds before the first word appears, so I keep prompts short and put retrieval ahead of the model.
@@ -67,7 +70,7 @@ Run it yourself with `./magic models`, then `python3 bench/bench.py`.
 
 **Next:** add a reranker (Qwen3-Reranker-0.6B is already downloaded) between search and the brain, and stream answers so the first words appear in under a second.
 
-### Running it on NVIDIA GPUs
+## Running it on NVIDIA GPUs
 
 The stack is portable. llama.cpp has a CUDA backend (`cmake -B build -DGGML_CUDA=ON`), and the servers would start with the same flags. What would change:
 
@@ -77,7 +80,17 @@ The stack is portable. llama.cpp has a CUDA backend (`cmake -B build -DGGML_CUDA
 
 I haven't benchmarked Magic on NVIDIA hardware yet; the numbers above are from the M5.
 
-## Built and running today
+## The workload: Magic
+
+The models above power **Magic, the personal context layer**: a private AI that records what you do on your laptop (browser, apps, screen, calls) and shows you who you're becoming and how to grow. Because it records everything, it only works if nothing leaves the device, which is why it is built on local AI.
+
+<p>
+<a href="https://magic-demo-sepia.vercel.app"><img src="https://img.shields.io/badge/Website-watch%20the%20demo-4b5bdc?style=for-the-badge" alt="Website"></a>
+<a href="https://magic-demo-sepia.vercel.app/demo/"><img src="https://img.shields.io/badge/Live%20demo-no%20sign--up-16a34a?style=for-the-badge" alt="Live demo"></a>
+<a href="https://magic-demo-sepia.vercel.app/about"><img src="https://img.shields.io/badge/Founder-Pallavi%20Singla-111827?style=for-the-badge" alt="Founder"></a>
+</p>
+
+### Built and running today
 
 | 20,429 | 988 | 27 | 0 bytes | 26 days |
 |:---:|:---:|:---:|:---:|:---:|
@@ -94,11 +107,11 @@ I haven't benchmarked Magic on NVIDIA hardware yet; the numbers above are from t
 </tr>
 </table>
 
-## The problem
+### The problem
 
 We live in dozens of apps, multitask all day, and now AI does whole tasks for us. Few of us can say where our time went, what we actually learned, or what to do next to grow. What we're becoming isn't visible to anyone, not even to us.
 
-## What Magic does
+### What Magic does
 
 Magic privately records what you do on your laptop (browser, apps, screen, calls), and on-device AI turns it into a living picture of you:
 
@@ -113,7 +126,7 @@ Screen and chat memory tools help you *remember*. Magic shows who you're *becomi
 
 ## What's in this repo
 
-This is the public website and demo. The Magic app itself (the Rust recorder, on-device AI pipeline and knowledge graph) lives in a private repo, [psinglap/magic](https://github.com/psinglap/magic).
+The benchmark, demo scripts and results are in `bench/`. The rest is Magic's public website and live demo. The Magic app itself (the Rust recorder, on-device AI pipeline and knowledge graph) lives in a private repo, [psinglap/magic](https://github.com/psinglap/magic).
 
 | Path | What it is |
 |---|---|
@@ -123,11 +136,11 @@ This is the public website and demo. The Magic app itself (the Rust recorder, on
 | `demo/` | Read-only copy of the Magic app, running on a redacted snapshot of the founder's real data |
 | `api/` | Vercel functions that store early-access sign-ups privately in Vercel Blob |
 | `media/` | Video, captions, screenshots |
-| `bench/` | Local-model benchmark (`bench.py`), the demo walkthrough (`demo.sh`), and saved results |
+| `bench/` | **Local-model benchmark (`bench.py`), demo walkthrough (`demo.sh`), recorder (`record.sh`) and saved results** |
 
 To run it locally, serve the folder with any static server, for example `npx serve .`. To deploy it, run `vercel --prod`.
 
-## Founder
+## Author
 
 I'm **Pallavi Singla**, a two-time founder. My first company, SchoolsOnWeb, was acquired by ImaginXP, and I then scaled ImaginXP to 1M+ students across 20,000 schools. Since then I've been a Senior Technical PM at AWS and a Senior PM at Snappr, and co-founded Mozie. I have an MBA from Berkeley Haas.
 

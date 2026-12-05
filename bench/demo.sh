@@ -129,4 +129,4 @@ print "\n${D}The 35B model has 8.7x the parameters of the 4B but generates almos
 print "only about 3B of its parameters are active for each token (mixture of experts).${N}"
 print "${D}Run it live: python3 bench/bench.py${N}"
 
-print "\n${B}Code and numbers: github.com/psinglap/magic-local-ai${N}"
+print "\n${B}Code and numbers: github.com/psinglap/local-ai-benchmarks${N}"
