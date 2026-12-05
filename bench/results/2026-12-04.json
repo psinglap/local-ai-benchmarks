@@ -1,0 +1,53 @@
+{
+  "machine": {
+    "chip": "Apple M5",
+    "memory_gb": 32,
+    "gpu": "10-core GPU",
+    "os": "Darwin 26.2",
+    "llama_cpp": "version: 0.6.0 (build 11429, commit d81235049)"
+  },
+  "runs": 3,
+  "results": [
+    {
+      "role": "brain",
+      "model": "Qwen3.6-35B-A3B-UD-IQ4_XS.gguf",
+      "purpose": "Extraction, coaching, synthesis",
+      "short_ttft_s": 0.18693908299999995,
+      "short_prefill_tps": 135.30468154198135,
+      "short_decode_tps": 38.566950585068845,
+      "short_prompt_tokens": 22,
+      "long_ttft_s": 2.3827960830000006,
+      "long_prefill_tps": 830.3309353488318,
+      "long_decode_tps": 37.74760506591501,
+      "long_prompt_tokens": 1970,
+      "params_b": 34.660610688,
+      "weights_gb": 16.502588748931885,
+      "n_ctx": 24576
+    },
+    {
+      "role": "fast",
+      "model": "Qwen3-4B-Instruct-2507-Q4_K_M.gguf",
+      "purpose": "Chat, quick labels, fallback for brain",
+      "short_ttft_s": 0.11060949999999892,
+      "short_prefill_tps": 169.29385651405138,
+      "short_decode_tps": 43.79466143077159,
+      "short_prompt_tokens": 18,
+      "long_ttft_s": 2.036162417,
+      "long_prefill_tps": 934.2161857146804,
+      "long_decode_tps": 38.864904643534565,
+      "long_prompt_tokens": 1894,
+      "params_b": 4.022468096,
+      "weights_gb": 2.3202261924743652,
+      "n_ctx": 8192
+    },
+    {
+      "role": "embed",
+      "model": "Qwen3-Embedding-0.6B-Q8_0.gguf",
+      "purpose": "Search and graph links",
+      "embeds_per_s": 147.79939119352315,
+      "params_b": 0.595776512,
+      "weights_gb": 0.5897181630134583,
+      "n_ctx": 8192
+    }
+  ]
+}
