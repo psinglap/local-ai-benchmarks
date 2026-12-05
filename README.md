@@ -60,15 +60,57 @@ Run it yourself with `./magic models`, then `python3 bench/bench.py`.
 
 ## What I learned
 
-1. **Memory decides what you can run; mixture-of-experts decides how fast.** The 35B MoE model has 8.7× the parameters of the 4B model but generates only about 12% slower (38.6 vs 43.8 tok/s), because only about 3B parameters are active per token. On a laptop, the most capable model is the one that fits in memory, not the one with the fewest parameters. Memory is the hard limit: with 19.4 GB of weights loaded, adding a browser-based screen recorder pushed the 32 GB Mac 27 GB into swap, and prompt reading fell from about 800 to 7 tokens/sec. I switched to a terminal recorder that needs almost no memory.
-2. **Prefill and decode are different problems.** Reading the prompt runs at 800 to 900 tok/s because it is compute-bound and parallel. Generating runs at about 40 tok/s because every token streams the active weights from memory. A 2k-token context costs about 2 seconds before the first word appears, so I keep prompts short and put retrieval ahead of the model.
-3. **Quantize per model, not globally.** The big model is at about 4 bits (IQ4_XS) so everything fits, the 4B is at Q4_K_M, and the small embedding model stays at 8 bits, where precision is cheap.
-4. **One GPU is one queue, so questions have to jump it.** When the background pipeline was working through a backlog, the fast model's generation speed fell from 44 to 19 tok/s and a question took 70 seconds. The fix has two parts. Every portal request is marked interactive, and background calls wait while one is in flight. A background request that is already running is dropped, because llama-server cancels a task when its client disconnects and frees the GPU within a second, and it restarts after the question. The same question during the same backlog now takes 19 seconds.
-5. **A fallback has to respect the smaller model's limits.** While the brain was loading, work sent to the 4B model (8k context) was rejected for episodes of 9 to 10k tokens. Now the router counts the prompt's tokens with llama-server's `/tokenize` and falls back only when the prompt and its answer fit; longer prompts wait for the brain.
-6. **Constrain the output, don't parse prose.** JSON-schema-constrained decoding, with the "thinking" step off for pipeline calls, made small local models reliable enough for an always-on pipeline.
-7. **Pick speech models by language, and gate them.** Parakeet is fast on English, Whisper large-v3 handles Hinglish, and a voice-activity detector keeps both idle when nobody is speaking.
+| # | Finding | Key number |
+|---|---|---|
+| 1 | A 35B model can run almost as fast as a 4B model, if it's a mixture-of-experts model | 38.6 vs 43.8 tokens/s |
+| 2 | Memory is the hard limit on a laptop, and other apps eat into it | Prompt reading fell from about 800 to 7 tokens/s when the Mac ran out of memory |
+| 3 | Reading the prompt is fast; writing the answer is the slow part | 830 vs 39 tokens/s |
+| 4 | Each model needs its own precision, not one setting for all | 4-bit for big models, 8-bit for small ones |
+| 5 | When background jobs share the GPU, user questions must go first | A question went from 70 s to about 8 s |
+| 6 | A smaller backup model can only take work that fits its context window | Fixed 9–10k-token requests failing on an 8k model |
+| 7 | Small local models are reliable when their output is forced into a format | Every pipeline call returns valid JSON |
+| 8 | Speech models should be chosen per language and only run when someone talks | Parakeet for English, Whisper for Hinglish |
 
-**Next:** add a reranker (Qwen3-Reranker-0.6B is already downloaded) between search and the brain, and stream answers so the first words appear in under a second.
+**1. A 35B model can run almost as fast as a 4B model, if it's a mixture-of-experts model.**
+- *Tested:* generation speed of Qwen3.6-35B-A3B (mixture-of-experts, 35B parameters) against Qwen3-4B (dense, 4B), on the same GPU.
+- *Result:* the 35B model has 8.7× the parameters but is only about 12% slower: 38.6 vs 43.8 tokens/s.
+- *Why:* a mixture-of-experts model uses only about 3B of its 35B parameters for each token, so it reads far less data from memory per token.
+- *So what:* on a laptop, choose the most capable model that fits in memory. Parameter count alone doesn't predict speed.
+
+**2. Memory is the hard limit on a laptop, and other apps eat into it.**
+- *Tested:* the three language models together use 19.4 GB of the Mac's 32 GB, with the rest shared by macOS and everyday apps.
+- *Result:* running a browser-based screen recorder at the same time pushed the Mac 27 GB into swap (disk used as overflow memory). Prompt reading fell from about 800 to 7 tokens/s.
+- *So what:* budget memory for the whole machine, not just the model. I switched to a terminal recorder that needs almost no memory.
+
+**3. Reading the prompt is fast; writing the answer is the slow part.**
+- *Tested:* prompt reading ("prefill") and answer writing ("decode") speed, with short and ~2k-token prompts.
+- *Result:* the model reads a prompt at about 830 tokens/s but writes at about 39 tokens/s. A 2k-token prompt still takes about 2 seconds before the first word appears.
+- *Why:* reading processes all prompt tokens in parallel, so it is limited by compute. Writing produces one token at a time and has to read the model's weights from memory for each one, so it is limited by memory bandwidth.
+- *So what:* keep prompts short and send the model only the most relevant retrieved notes. On NVIDIA GPUs, faster compute helps prefill; more memory bandwidth helps decode.
+
+**4. Each model needs its own precision, not one setting for all.**
+- *Result:* the 35B model runs at about 4 bits (IQ4_XS) so everything fits, the 4B model at Q4_K_M, and the small embedding model at 8 bits (Q8_0).
+- *So what:* compress big models hard to fit them, and keep small models at higher precision, where the extra memory is cheap.
+
+**5. When background jobs share the GPU, user questions must go first.**
+- *Tested:* asking a question while the app's background pipeline was processing a backlog on the same GPU.
+- *Result:* the fast model slowed from 44 to 19 tokens/s, and a question took 70 seconds.
+- *Fix:* questions are marked as priority and background jobs wait while one is running. A background request already running is cancelled (llama-server frees the GPU within a second when the client disconnects) and retried afterwards.
+- *After:* the same question during the same backlog takes about 8 seconds.
+
+**6. A smaller backup model can only take work that fits its context window.**
+- *Problem:* while the 35B model was loading, work went to the 4B model, which accepts at most 8k tokens. Requests of 9–10k tokens failed.
+- *Fix:* the router now counts the prompt's tokens with llama-server's `/tokenize` and sends work to the backup only when the prompt and answer fit. Longer requests wait for the 35B model.
+
+**7. Small local models are reliable when their output is forced into a format.**
+- *Result:* with JSON-schema-constrained decoding (`response_format: json_schema`) and the model's "thinking" step turned off, every pipeline call returns valid, parseable JSON instead of free text.
+- *So what:* 4B-class models become dependable building blocks for an always-on pipeline.
+
+**8. Speech models should be chosen per language and only run when someone talks.**
+- *Result:* NVIDIA Parakeet is fast and accurate on English; Whisper large-v3 handles Hindi and Hinglish, which Parakeet doesn't. A voice-activity detector (Silero VAD) keeps both idle when nobody is speaking.
+- *So what:* the heavy speech models use the GPU only when needed, leaving it free for the language models.
+
+**Next:** add a reranker (Qwen3-Reranker-0.6B is already downloaded) between search and the 35B model, and stream answers so the first words appear in under a second.
 
 ## Running it on NVIDIA GPUs
 
