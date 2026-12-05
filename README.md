@@ -1,4 +1,4 @@
-<a href="https://magic-demo-sepia.vercel.app"><img src="media/og.png" alt="Magic: the personal context layer" width="100%"></a>
+<a href="https://magic-demo-sepia.vercel.app"><img src="media/og.png" alt="Magic, the personal context layer: see who you are becoming. A private AI running entirely on your laptop." width="100%"></a>
 
 # Magic
 
