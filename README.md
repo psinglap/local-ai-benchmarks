@@ -10,40 +10,6 @@
 <a href="https://magic-demo-sepia.vercel.app/about"><img src="https://img.shields.io/badge/Founder-Pallavi%20Singla-111827?style=for-the-badge" alt="Founder"></a>
 </p>
 
-## The problem
-
-We live in dozens of apps, multitask all day, and now AI does whole tasks for us. Few of us can say where our time went, what we actually learned, or what to do next to grow. What we're becoming isn't visible to anyone, not even to us.
-
-## What Magic does
-
-Magic privately records what you do on your laptop (browser, apps, screen, calls), and on-device AI turns it into a living picture of you:
-
-| | |
-|---|---|
-| 🧭 **Where you stand** | Skills graded from first read to applied, across every area of your work and life |
-| 🧠 **How you think** | Personality and drives read from behaviour, not quizzes, with strengths and blind spots |
-| 🪜 **What to do next** | One next step per area, plus mentors for each stage |
-| 🔒 **Private by design** | Everything runs on your laptop: 0 bytes go to the cloud |
-
-Screen and chat memory tools help you *remember*. Magic shows who you're *becoming*. Next, every AI agent can ask Magic for context, with your permission.
-
-## Built and running today
-
-| 20,429 | 988 | 27 | 0 bytes | 26 days |
-|:---:|:---:|:---:|:---:|:---:|
-| moments recorded | ideas mapped | topics | sent to the cloud | from first commit to live |
-
-<table>
-<tr>
-<td width="50%"><img src="media/shot-you.jpg" alt="You: personality, thinking style and drives"><br><sub><b>You</b>: who you are, read from behaviour</sub></td>
-<td width="50%"><img src="media/shot-stand.jpg" alt="Where you stand in a topic"><br><sub><b>Where you stand</b>: skill depth per area</sub></td>
-</tr>
-<tr>
-<td width="50%"><img src="media/shot-know.jpg" alt="What you know"><br><sub><b>What you know</b>: every idea you've met, and how far you've taken it</sub></td>
-<td width="50%"><img src="media/shot-path.jpg" alt="Your path and next step"><br><sub><b>Your path</b>: the next step and who to learn from</sub></td>
-</tr>
-</table>
-
 ## Local AI: how Magic runs on one laptop
 
 Every model Magic uses is open source and runs on the laptop's GPU. There is no cloud API and no API key, and it works with Wi-Fi off.
@@ -110,6 +76,40 @@ The stack is portable. llama.cpp has a CUDA backend (`cmake -B build -DGGML_CUDA
 - **Next steps I'd measure:** TensorRT-LLM or NVIDIA NIM for the brain, to compare throughput and time to first token against llama.cpp on the same card.
 
 I haven't benchmarked Magic on NVIDIA hardware yet; the numbers above are from the M5.
+
+## Built and running today
+
+| 20,429 | 988 | 27 | 0 bytes | 26 days |
+|:---:|:---:|:---:|:---:|:---:|
+| moments recorded | ideas mapped | topics | sent to the cloud | from first commit to live |
+
+<table>
+<tr>
+<td width="50%"><img src="media/shot-you.jpg" alt="You: personality, thinking style and drives"><br><sub><b>You</b>: who you are, read from behaviour</sub></td>
+<td width="50%"><img src="media/shot-stand.jpg" alt="Where you stand in a topic"><br><sub><b>Where you stand</b>: skill depth per area</sub></td>
+</tr>
+<tr>
+<td width="50%"><img src="media/shot-know.jpg" alt="What you know"><br><sub><b>What you know</b>: every idea you've met, and how far you've taken it</sub></td>
+<td width="50%"><img src="media/shot-path.jpg" alt="Your path and next step"><br><sub><b>Your path</b>: the next step and who to learn from</sub></td>
+</tr>
+</table>
+
+## The problem
+
+We live in dozens of apps, multitask all day, and now AI does whole tasks for us. Few of us can say where our time went, what we actually learned, or what to do next to grow. What we're becoming isn't visible to anyone, not even to us.
+
+## What Magic does
+
+Magic privately records what you do on your laptop (browser, apps, screen, calls), and on-device AI turns it into a living picture of you:
+
+| | |
+|---|---|
+| 🧭 **Where you stand** | Skills graded from first read to applied, across every area of your work and life |
+| 🧠 **How you think** | Personality and drives read from behaviour, not quizzes, with strengths and blind spots |
+| 🪜 **What to do next** | One next step per area, plus mentors for each stage |
+| 🔒 **Private by design** | Everything runs on your laptop: 0 bytes go to the cloud |
+
+Screen and chat memory tools help you *remember*. Magic shows who you're *becoming*. Next, every AI agent can ask Magic for context, with your permission.
 
 ## What's in this repo
 
